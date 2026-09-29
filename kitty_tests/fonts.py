@@ -13,20 +13,25 @@ from math import ceil
 from kitty.constants import is_macos, read_kitty_resource
 from kitty.fast_data_types import (
     DECAWM,
+    DEFAULT_FONT_FAMILY_ID,
+    FIRST_SYMBOL_DESCRIPTOR_IDX,
     ParsedFontFeature,
     get_fallback_font,
     set_allow_use_of_box_fonts,
     sprite_idx_to_pos,
     sprite_map_set_layout,
     sprite_map_set_limits,
+    test_font_group_id,
     test_render_line,
     test_sprite_position_increment,
     wcwidth,
 )
 from kitty.fonts import family_name_to_key
+from kitty.fonts import render as font_render
 from kitty.fonts.common import FontSpec, all_fonts_map, face_from_descriptor, get_font_files, get_named_style, spec_for_face
-from kitty.fonts.render import coalesce_symbol_maps, create_face, render_string, setup_for_testing, shape_string
+from kitty.fonts.render import coalesce_symbol_maps, create_face, font_family_id, render_string, setup_for_testing, shape_string
 from kitty.options.types import Options
+from kitty.options.utils import parse_change_font_family
 
 from . import BaseTest, draw_multicell
 
@@ -287,6 +292,87 @@ def block_helpers(s, sprites, cell_width, cell_height):
 
 
     return full_block, empty_block, upper_half_block, lower_half_block, quarter_block, block_as_str, block_test
+
+
+class FamilyIdentity(BaseTest):
+
+    def test_font_family_interning(self):
+        self.set_options()
+        self.ae(font_family_id(''), DEFAULT_FONT_FAMILY_ID)
+        first = font_family_id('Test Family Interning One')
+        second = font_family_id('Test Family Interning Two')
+        self.assertNotEqual(first, second)
+        self.ae(font_family_id('Test Family Interning One'), first)
+
+    def test_descriptor_for_idx_family_fallthrough(self):
+        orig_current_faces = font_render.current_faces
+        orig_family_faces = font_render.family_faces
+        orig_overrides = font_render.descriptor_overrides
+        self.addCleanup(setattr, font_render, 'current_faces', orig_current_faces)
+        self.addCleanup(setattr, font_render, 'family_faces', orig_family_faces)
+        self.addCleanup(setattr, font_render, 'descriptor_overrides', orig_overrides)
+        font_render.descriptor_overrides = {}
+        font_render.current_faces = [
+            ('default-medium', False, False), ('default-bold', True, False),
+            ('default-italic', False, True), ('default-bi', True, True),
+            ('default-symbol', False, False),
+        ]
+        family_id = 999
+        font_render.family_faces = {family_id: [
+            ('family-medium', False, False), ('family-bold', True, False),
+            ('family-italic', False, True), ('family-bi', True, True),
+        ]}
+        for idx in range(4):
+            self.ae(font_render.descriptor_for_idx(family_id, idx), font_render.family_faces[family_id][idx])
+            self.ae(font_render.descriptor_for_idx(DEFAULT_FONT_FAMILY_ID, idx), font_render.current_faces[idx])
+        self.ae(font_render.descriptor_for_idx(family_id, FIRST_SYMBOL_DESCRIPTOR_IDX), font_render.current_faces[FIRST_SYMBOL_DESCRIPTOR_IDX])
+        self.ae(
+            font_render.descriptor_for_idx(DEFAULT_FONT_FAMILY_ID, FIRST_SYMBOL_DESCRIPTOR_IDX),
+            font_render.current_faces[FIRST_SYMBOL_DESCRIPTOR_IDX])
+
+    def test_font_group_keyed_on_family(self):
+        tc = setup_for_testing()
+        with tc:
+            default_group_id = test_font_group_id(tc.size, tc.dpi, tc.dpi, DEFAULT_FONT_FAMILY_ID)
+            family_id = font_family_id('Test Family For Group Keying')
+            new_group_id = test_font_group_id(tc.size, tc.dpi, tc.dpi, family_id)
+            self.assertNotEqual(new_group_id, default_group_id, 'a new family at an existing size/dpi did not create a new font group')
+            self.ae(
+                test_font_group_id(tc.size, tc.dpi, tc.dpi, family_id), new_group_id,
+                'the same family at the same size/dpi was not reused as a single font group')
+
+    def test_change_font_family_map_line_parser(self):
+        func, args = parse_change_font_family('change_font_family', 'all JetBrains Mono')
+        self.ae(func, 'change_font_family')
+        self.ae(args, (True, 'JetBrains Mono'))
+        func, args = parse_change_font_family('change_font_family', 'current')
+        self.ae(args, (False, ''))
+        func, args = parse_change_font_family('change_font_family', 'JetBrains Mono')
+        self.ae(args, (True, ''))
+        func, args = parse_change_font_family('change_font_family', 'Fira')
+        self.ae(args, (True, ''))
+
+    def test_font_family_id_failed_resolution_does_not_poison_intern_map(self):
+        self.set_options()
+        family = 'family="Unterminated'
+        with self.assertRaises(ValueError):
+            font_family_id(family)
+        self.assertNotIn(family, font_render._interned_family_ids)
+        with self.assertRaises(ValueError):
+            font_family_id(family)
+
+    def test_reresolve_registered_families_survives_unresolvable_family(self):
+        self.set_options()
+        good_family = 'Test Reresolve Survives Good'
+        good_id = font_family_id(good_family)
+        bad_family = 'family="Unterminated'
+        bad_id = len(font_render._interned_family_ids) + 1
+        font_render._interned_family_ids[bad_family] = bad_id
+        self.addCleanup(font_render._interned_family_ids.pop, bad_family, None)
+        self.addCleanup(font_render.family_faces.pop, bad_id, None)
+        font_render.reresolve_registered_families()
+        self.assertNotIn(bad_id, font_render.family_faces)
+        self.assertIn(good_id, font_render.family_faces)
 
 
 class FontBaseTest(BaseTest):

@@ -194,6 +194,9 @@ Detailed list of changes
 
 - :opt:`remember_window_size` now also remembers window maximized state (:pull:`10308`)
 
+- kitten @ set-font-family: A new remote control command and a matching :ac:`change_font_family`
+  action to change the font family of a single OS window, so an editor can use a different font
+  from the terminal it runs in
 
 0.48.2 [2026-07-30]
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

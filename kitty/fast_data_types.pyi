@@ -335,6 +335,8 @@ TOP_EDGE: int
 BOTTOM_EDGE: int
 LEFT_EDGE: int
 RIGHT_EDGE: int
+DEFAULT_FONT_FAMILY_ID: int
+FIRST_SYMBOL_DESCRIPTOR_IDX: int
 # }}}
 
 def encode_key_for_tty(
@@ -785,6 +787,9 @@ def create_canvas(d: bytes, w: int, x: int, y: int, cw: int, ch: int, bpp: int) 
 def os_window_font_size(os_window_id: int, new_sz: float = -1.0, force: bool = False) -> float:
     pass
 
+def os_window_font_family(os_window_id: int, new_family: int = 0, force: bool = False) -> int:
+    pass
+
 def cocoa_set_notification_activated_callback(identifier: Optional[Callable[[str, str, str], None]]) -> None:
     pass
 
@@ -1003,7 +1008,7 @@ def set_send_sprite_to_gpu(func: Optional[Callable[[int, int, int, bytes], None]
     pass
 
 def set_font_data(
-    descriptor_for_idx: Callable[[int], Tuple[Union[FontObject | str], bool, bool]],
+    descriptor_for_idx: Callable[[int, int], Tuple[Union[FontObject | str], bool, bool]],
     bold: int,
     italic: int,
     bold_italic: int,
@@ -1017,7 +1022,8 @@ def set_font_data(
 def get_fallback_font(text: str, bold: bool, italic: bool) -> Any:
     pass
 
-def create_test_font_group(sz: float, dpix: float, dpiy: float) -> tuple[int, int, int]: ...
+def create_test_font_group(sz: float, dpix: float, dpiy: float, font_family_id: int = 0) -> tuple[int, int, int]: ...
+def test_font_group_id(sz: float, dpix: float, dpiy: float, font_family_id: int = 0) -> int: ...
 
 class HistoryBuf:
     def pagerhist_as_text(self, upto_output_start: bool = False) -> str:

@@ -235,6 +235,17 @@ def parse_change_font_size(func: str, rest: str) -> tuple[str, tuple[bool, str |
     return func, (c_all, sign, float(amt.strip()))
 
 
+@func_with_args('change_font_family')
+def parse_change_font_family(func: str, rest: str) -> tuple[str, tuple[bool, str]]:
+    vals = rest.strip().split(maxsplit=1)
+    if not vals or vals[0].lower() not in ('all', 'current'):
+        log_error(f'Invalid change_font_family specification: {rest}, treating it as default')
+        return func, (True, '')
+    c_all = vals[0].lower() == 'all'
+    family = vals[1] if len(vals) > 1 else ''
+    return func, (c_all, family)
+
+
 @func_with_args('clear_terminal')
 def clear_terminal(func: str, rest: str) -> FuncArgsType:
     vals = rest.strip().split(maxsplit=1)

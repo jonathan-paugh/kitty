@@ -1639,7 +1639,9 @@ calculate_layer_shell_window_size(
     OSWindow *os_window = os_window_for_glfw_window(window);
     double xdpi, ydpi;
     dpi_from_scale(xscale, yscale, &xdpi, &ydpi);
-    FONTS_DATA_HANDLE fonts_data = load_fonts_data(os_window ? os_window->fonts_data->font_sz_in_pts : OPT(font_size), xdpi, ydpi);
+    FONTS_DATA_HANDLE fonts_data = load_fonts_data(
+        os_window ? os_window->font_family_id : DEFAULT_FONT_FAMILY_ID,
+        os_window ? os_window->fonts_data->font_sz_in_pts : OPT(font_size), xdpi, ydpi);
     *cell_width = fonts_data->fcm.cell_width; *cell_height = fonts_data->fcm.cell_height;
     double x_factor = xdpi / 72., y_factor = ydpi / 72.;
     *left_edge_spacing = edge_spacing(GLFW_EDGE_LEFT) * x_factor;
@@ -1734,7 +1736,7 @@ wayland_initial_size_callback(GLFWwindow *window UNUSED, float xscale, float ysc
     if (!initial_window_size_py_callback) return;
     double xdpi, ydpi;
     dpi_from_scale(xscale, yscale, &xdpi, &ydpi);
-    FONTS_DATA_HANDLE fonts_data = load_fonts_data(OPT(font_size), xdpi, ydpi);
+    FONTS_DATA_HANDLE fonts_data = load_fonts_data(DEFAULT_FONT_FAMILY_ID, OPT(font_size), xdpi, ydpi);
     if (!fonts_data) return;
     PyObject *ret = PyObject_CallFunction(initial_window_size_py_callback, "IIddff",
             fonts_data->fcm.cell_width, fonts_data->fcm.cell_height,
@@ -1883,7 +1885,7 @@ create_os_window(PyObject UNUSED *self, PyObject *args, PyObject *kw) {
         if (temp_window == NULL) glfw_failure;
         get_window_content_scale(temp_window, &xscale, &yscale, &xdpi, &ydpi);
     }
-    FONTS_DATA_HANDLE fonts_data = load_fonts_data(OPT(font_size), xdpi, ydpi);
+    FONTS_DATA_HANDLE fonts_data = load_fonts_data(DEFAULT_FONT_FAMILY_ID, OPT(font_size), xdpi, ydpi);
     PyObject *ret = PyObject_CallFunction(get_window_size, "IIddff", fonts_data->fcm.cell_width, fonts_data->fcm.cell_height, fonts_data->logical_dpi_x, fonts_data->logical_dpi_y, xscale, yscale);
     if (ret == NULL) return NULL;
     int width = PyLong_AsLong(PyTuple_GET_ITEM(ret, 0)), height = PyLong_AsLong(PyTuple_GET_ITEM(ret, 1));
@@ -1937,7 +1939,7 @@ create_os_window(PyObject UNUSED *self, PyObject *args, PyObject *kw) {
             // it can also happen with layer shell windows if the callback is
             // called before the window is fully created
             xdpi = n_xdpi; ydpi = n_ydpi;
-            fonts_data = load_fonts_data(OPT(font_size), xdpi, ydpi);
+            fonts_data = load_fonts_data(DEFAULT_FONT_FAMILY_ID, OPT(font_size), xdpi, ydpi);
         }
     }
     if (is_first_window) {
@@ -2036,7 +2038,16 @@ void
 on_os_window_font_size_change(OSWindow *os_window, double new_sz) {
     double xdpi, ydpi; float xscale, yscale;
     get_os_window_content_scale(os_window, &xdpi, &ydpi, &xscale, &yscale);
-    os_window->fonts_data = load_fonts_data(new_sz, xdpi, ydpi);
+    os_window->fonts_data = load_fonts_data(os_window->font_family_id, new_sz, xdpi, ydpi);
+    os_window_update_size_increments(os_window);
+    if (os_window->is_layer_shell) set_layer_shell_config_for(os_window, NULL);
+}
+
+void
+on_os_window_font_family_change(OSWindow *os_window) {
+    double xdpi, ydpi; float xscale, yscale;
+    get_os_window_content_scale(os_window, &xdpi, &ydpi, &xscale, &yscale);
+    os_window->fonts_data = load_fonts_data(os_window->font_family_id, os_window->fonts_data->font_sz_in_pts, xdpi, ydpi);
     os_window_update_size_increments(os_window);
     if (os_window->is_layer_shell) set_layer_shell_config_for(os_window, NULL);
 }

@@ -17,6 +17,7 @@
 
 #define MISSING_GLYPH 1
 #define MAX_NUM_EXTRA_GLYPHS_PUA 4u
+#define FIRST_SYMBOL_DESCRIPTOR_IDX 4u
 
 #define debug debug_fonts
 
@@ -119,6 +120,7 @@ static bool cmpr_decorations_key(DecorationsKey a, DecorationsKey b) { return a.
 typedef struct {
     FONTS_DATA_HEAD
     id_type id;
+    id_type font_family_id;
     size_t fonts_capacity, fonts_count, fallback_fonts_count;
     ssize_t medium_font_idx, bold_font_idx, italic_font_idx, bi_font_idx, first_symbol_font_idx, first_fallback_font_idx;
     Font *fonts;
@@ -270,14 +272,15 @@ add_font_group(void) {
 }
 
 static FontGroup*
-font_group_for(double font_sz_in_pts, double logical_dpi_x, double logical_dpi_y) {
+font_group_for(id_type font_family_id, double font_sz_in_pts, double logical_dpi_x, double logical_dpi_y) {
     for (size_t i = 0; i < num_font_groups; i++) {
         FontGroup *fg = font_groups + i;
-        if (fg->font_sz_in_pts == font_sz_in_pts && fg->logical_dpi_x == logical_dpi_x && fg->logical_dpi_y == logical_dpi_y) return fg;
+        if (fg->font_family_id == font_family_id && fg->font_sz_in_pts == font_sz_in_pts && fg->logical_dpi_x == logical_dpi_x && fg->logical_dpi_y == logical_dpi_y) return fg;
     }
     add_font_group();
     FontGroup *fg = font_groups + num_font_groups - 1;
     zero_at_ptr(fg);
+    fg->font_family_id = font_family_id;
     fg->font_sz_in_pts = font_sz_in_pts;
     fg->logical_dpi_x = logical_dpi_x;
     fg->logical_dpi_y = logical_dpi_y;
@@ -2063,7 +2066,7 @@ send_prerendered_sprites(FontGroup *fg) {
 
 static size_t
 initialize_font(FontGroup *fg, unsigned int desc_idx, const char *ftype) {
-    PyObject *d = PyObject_CallFunction(descriptor_for_idx, "I", desc_idx);
+    PyObject *d = PyObject_CallFunction(descriptor_for_idx, "KI", fg->font_family_id, desc_idx);
     if (d == NULL) { PyErr_Print(); fatal("Failed for %s font", ftype); }
     bool bold = PyObject_IsTrue(PyTuple_GET_ITEM(d, 1));
     bool italic = PyObject_IsTrue(PyTuple_GET_ITEM(d, 2));
@@ -2125,8 +2128,8 @@ send_prerendered_sprites_for_window(OSWindow *w) {
 }
 
 FONTS_DATA_HANDLE
-load_fonts_data(double font_sz_in_pts, double dpi_x, double dpi_y) {
-    FontGroup *fg = font_group_for(font_sz_in_pts, dpi_x, dpi_y);
+load_fonts_data(id_type font_family_id, double font_sz_in_pts, double dpi_x, double dpi_y) {
+    FontGroup *fg = font_group_for(font_family_id, font_sz_in_pts, dpi_x, dpi_y);
     return (FONTS_DATA_HANDLE)fg;
 }
 
@@ -2313,10 +2316,20 @@ get_fallback_font(PyObject UNUSED *self, PyObject *args) {
 static PyObject*
 create_test_font_group(PyObject *self UNUSED, PyObject *args) {
     double sz, dpix, dpiy;
-    if (!PyArg_ParseTuple(args, "ddd", &sz, &dpix, &dpiy)) return NULL;
-    FontGroup *fg = font_group_for(sz, dpix, dpiy);
+    id_type font_family_id = DEFAULT_FONT_FAMILY_ID;
+    if (!PyArg_ParseTuple(args, "ddd|K", &sz, &dpix, &dpiy, &font_family_id)) return NULL;
+    FontGroup *fg = font_group_for(font_family_id, sz, dpix, dpiy);
     if (!fg->sprite_map) send_prerendered_sprites(fg);
     return Py_BuildValue("III", fg->fcm.cell_width, fg->fcm.cell_height, fg->fcm.baseline);
+}
+
+static PyObject*
+test_font_group_id(PyObject *self UNUSED, PyObject *args) {
+    double sz, dpix, dpiy;
+    id_type font_family_id = DEFAULT_FONT_FAMILY_ID;
+    if (!PyArg_ParseTuple(args, "ddd|K", &sz, &dpix, &dpiy, &font_family_id)) return NULL;
+    FontGroup *fg = font_group_for(font_family_id, sz, dpix, dpiy);
+    return PyLong_FromUnsignedLongLong(fg->id);
 }
 
 static PyObject*
@@ -2447,6 +2460,7 @@ static PyMethodDef module_methods[] = {
     METHODB(sprite_idx_to_pos, METH_VARARGS),
     METHODB(free_font_data, METH_NOARGS),
     METHODB(create_test_font_group, METH_VARARGS),
+    METHODB(test_font_group_id, METH_VARARGS),
     METHODB(sprite_map_set_layout, METH_VARARGS),
     METHODB(test_sprite_position_increment, METH_NOARGS),
     METHODB(concat_cells, METH_VARARGS),
@@ -2477,6 +2491,8 @@ init_fonts(PyObject *module) {
     create_feature("-calt", CALT_FEATURE);
 #undef create_feature
     if (PyModule_AddFunctions(module, module_methods) != 0) return false;
+    if (PyModule_AddIntMacro(module, DEFAULT_FONT_FAMILY_ID) != 0) return false;
+    if (PyModule_AddIntMacro(module, FIRST_SYMBOL_DESCRIPTOR_IDX) != 0) return false;
     if (PyType_Ready(&ParsedFontFeature_Type) < 0) return 0;
     if (PyModule_AddObject(module, "ParsedFontFeature", (PyObject *)&ParsedFontFeature_Type) != 0) return 0;
     Py_INCREF(&ParsedFontFeature_Type);

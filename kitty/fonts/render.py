@@ -8,11 +8,14 @@ from typing import TYPE_CHECKING, Any, Literal, Union
 
 from kitty.constants import fonts_dir, is_macos
 from kitty.fast_data_types import (
+    DEFAULT_FONT_FAMILY_ID,
+    FIRST_SYMBOL_DESCRIPTOR_IDX,
     Screen,
     concat_cells,
     create_test_font_group,
     current_fonts,
     get_fallback_font,
+    get_options,
     render_decoration,
     set_builtin_nerd_font,
     set_font_data,
@@ -44,6 +47,8 @@ else:
 FontObject = Union[CoreTextFont, FontConfigPattern]
 current_faces: list[tuple[FontObject, bool, bool]] = []
 builtin_nerd_font_descriptor: FontObject | None = None
+family_faces: dict[int, list[tuple[FontObject, bool, bool]]] = {}
+_interned_family_ids: dict[str, int] = {}
 
 
 def font_for_family(family: str) -> tuple[FontObject, bool, bool]:
@@ -167,11 +172,41 @@ def create_narrow_symbols(opts: Options) -> tuple[tuple[int, int, int], ...]:
 descriptor_overrides: dict[int, tuple[str, bool, bool]] = {}
 
 
-def descriptor_for_idx(idx: int) -> tuple[FontObject | str, bool, bool]:
+def descriptor_for_idx(family_id: int, idx: int) -> tuple[FontObject | str, bool, bool]:
     ans = descriptor_overrides.get(idx)
-    if ans is None:
-        return current_faces[idx]
-    return ans
+    if ans is not None:
+        return ans
+    if family_id and idx < FIRST_SYMBOL_DESCRIPTOR_IDX:
+        return family_faces[family_id][idx]
+    return current_faces[idx]
+
+
+def _resolve_family_faces(family: str) -> list[tuple[FontObject, bool, bool]]:
+    opts = get_options()._replace(font_family=parse_font_spec(family))
+    font_map = get_font_files(opts)
+    return [
+        (font_map['medium'], False, False), (font_map['bold'], True, False),
+        (font_map['italic'], False, True), (font_map['bi'], True, True),
+    ]
+
+
+def font_family_id(family: str) -> int:
+    if not family:
+        return DEFAULT_FONT_FAMILY_ID
+    family_id = _interned_family_ids.get(family)
+    if family_id is None:
+        faces = _resolve_family_faces(family)
+        family_id = _interned_family_ids[family] = len(_interned_family_ids) + 1
+        family_faces[family_id] = faces
+    return family_id
+
+
+def reresolve_registered_families() -> None:
+    for family, family_id in _interned_family_ids.items():
+        try:
+            family_faces[family_id] = _resolve_family_faces(family)
+        except Exception as err:
+            log_error(f'Failed to re-resolve font family: {family} with error: {err}')
 
 
 def dump_font_debug() -> None:

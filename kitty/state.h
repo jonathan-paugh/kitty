@@ -17,6 +17,7 @@
 #pragma GCC diagnostic pop
 
 #define OPT(name) global_state.opts.name
+#define DEFAULT_FONT_FAMILY_ID ((id_type)0)
 #define debug_rendering(...) if (global_state.debug_rendering) { timed_debug_print(__VA_ARGS__); }
 #define debug_input(...) if (OPT(debug_keyboard)) { timed_debug_print(__VA_ARGS__); }
 #define debug_fonts(...) if (global_state.debug_font_fallback) { timed_debug_print(__VA_ARGS__); }
@@ -459,6 +460,7 @@ typedef struct OSWindow {
     struct { float alpha; bool os_forces_opaque, supports_transparency; } background_opacity;
     FONTS_DATA_HANDLE fonts_data;
     id_type temp_font_group_id;
+    id_type font_family_id;
     enum RENDER_STATE render_state;
     monotonic_t last_render_frame_received_at;
     uint64_t render_calls;
@@ -602,7 +604,7 @@ void send_sprite_to_gpu(FONTS_DATA_HANDLE fg, sprite_index, pixel*, sprite_index
 void blank_canvas(float, color_type, bool);
 void blank_os_window(OSWindow *);
 void set_os_window_chrome(OSWindow *w);
-FONTS_DATA_HANDLE load_fonts_data(double, double, double);
+FONTS_DATA_HANDLE load_fonts_data(id_type, double, double, double);
 void send_prerendered_sprites_for_window(OSWindow *w);
 #ifdef __APPLE__
 #include "cocoa_window.h"
@@ -617,6 +619,7 @@ void update_main_loop_timer(id_type timer_id, monotonic_t interval, bool enabled
 void run_main_loop(tick_callback_fun, void*);
 void stop_main_loop(void);
 void on_os_window_font_size_change(OSWindow *window, double new_sz);
+void on_os_window_font_family_change(OSWindow *window);
 void set_os_window_title_from_window(Window *w, OSWindow *os_window);
 void update_os_window_title(OSWindow *os_window);
 void fake_scroll(Window *w, int amount, bool upwards);

@@ -1321,6 +1321,31 @@ PYWRAP1(os_window_font_size) {
     return Py_BuildValue("d", 0.0);
 }
 
+PYWRAP1(os_window_font_family) {
+    id_type os_window_id, new_family = DEFAULT_FONT_FAMILY_ID;
+    int force = 0;
+    PA("K|Kp", &os_window_id, &new_family, &force);
+    WITH_OS_WINDOW(os_window_id)
+        if (force || new_family != os_window->font_family_id) {
+            os_window->font_family_id = new_family;
+            on_os_window_font_family_change(os_window);
+            send_prerendered_sprites_for_window(os_window);
+            resize_screen(os_window, os_window->tab_bar_render_data.screen, false);
+            for (size_t ti = 0; ti < os_window->num_tabs; ti++) {
+                Tab *tab = os_window->tabs + ti;
+                for (size_t wi = 0; wi < tab->num_windows; wi++) {
+                    Window *w = tab->windows + wi;
+                    resize_screen(os_window, w->render_data.screen, true);
+                }
+            }
+            // Wayland CSD title needs to be re-rendered for the new font family's metrics
+            if (os_window->window_title && global_state.is_wayland) set_os_window_title(os_window, NULL);
+        }
+        return PyLong_FromUnsignedLongLong(os_window->font_family_id);
+    END_WITH_OS_WINDOW
+    return PyLong_FromUnsignedLongLong(0);
+}
+
 PYWRAP1(set_os_window_size) {
     id_type os_window_id;
     int width, height;
@@ -1863,6 +1888,7 @@ static PyMethodDef module_methods[] = {
     MW(global_font_size, METH_VARARGS),
     {"set_background_image", (PyCFunction)(void (*) (void))pyset_background_image, METH_VARARGS | METH_KEYWORDS, ""},
     MW(os_window_font_size, METH_VARARGS),
+    MW(os_window_font_family, METH_VARARGS),
     MW(set_os_window_size, METH_VARARGS),
     MW(get_os_window_size, METH_VARARGS),
     MW(os_window_is_invisible, METH_O),

@@ -108,6 +108,7 @@ from .fast_data_types import (
     monitor_pid,
     monotonic,
     os_window_focus_counters,
+    os_window_font_family,
     os_window_font_size,
     redirect_mouse_handling,
     ring_bell,
@@ -1569,6 +1570,30 @@ class Boss:
             tm = self.os_window_map.get(os_window_id)
             if tm is not None:
                 os_window_font_size(os_window_id, sz)
+                tm.resize()
+
+    @ac('fs', '''
+        Change the font family for the current or all OS Windows. The first argument must
+        be either :code:`all` or :code:`current`.
+        ''')
+    def change_font_family(self, all_windows: bool, family: str, window: Window | None = None) -> None:
+        from .fonts.render import font_family_id
+        new_family_id = font_family_id(family)
+        if all_windows:
+            os_windows = list(self.os_window_map.keys())
+        else:
+            os_windows = []
+            w = window or self.window_for_dispatch or self.active_window
+            if w is not None:
+                os_windows.append(w.os_window_id)
+        if os_windows:
+            self._change_font_family({wid: new_family_id for wid in os_windows})
+
+    def _change_font_family(self, family_id_map: dict[int, int]) -> None:
+        for os_window_id, new_family_id in family_id_map.items():
+            tm = self.os_window_map.get(os_window_id)
+            if tm is not None:
+                os_window_font_family(os_window_id, new_family_id)
                 tm.resize()
 
     def on_dpi_change(self, os_window_id: int) -> None:
@@ -3159,8 +3184,9 @@ class Boss:
         set_layout_options(opts)
         set_default_env(opts.env.copy())
         # Update font data
-        from .fonts.render import set_font_family
+        from .fonts.render import reresolve_registered_families, set_font_family
         set_font_family(opts)
+        reresolve_registered_families()
         for os_window_id, tm in self.os_window_map.items():
             if tm is not None:
                 os_window_font_size(os_window_id, opts.font_size, True)
